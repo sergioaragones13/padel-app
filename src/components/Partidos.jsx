@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { api } from '../lib/api.js'
 
-export default function Partidos({ jugadores, partidos, flash, reloadAll }) {
+export default function Partidos({ jugadores, partidos, flash, reloadAll, registrarOnly }) {
   const [fecha, setFecha] = useState(new Date().toISOString().slice(0, 10))
   const [jugador1, setJugador1] = useState('')
   const [jugador2, setJugador2] = useState('')
@@ -60,8 +60,7 @@ export default function Partidos({ jugadores, partidos, flash, reloadAll }) {
   return (
     <div className="card">
       <h2>Registrar partido</h2>
-      <form onSubmit={registrar}>
-        <label>Fecha</label>
+      <form onSubmit={registrar}>        <label>Fecha</label>
         <input type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} />
 
         <h3>Pareja 1</h3>
@@ -111,25 +110,30 @@ export default function Partidos({ jugadores, partidos, flash, reloadAll }) {
         <button className="btn" type="submit">Guardar partido</button>
       </form>
 
-      <h2 style={{ marginTop: 24 }}>Partidos registrados</h2>
-      <ul className="list">
-        {partidos.map((p) => (
-          <li key={p.id} style={{ flexDirection: 'column', alignItems: 'stretch' }}>
-            <div>
-              <span className="muted">{new Date(p.fecha + 'T00:00:00').toLocaleDateString('es-ES')}</span>
-              <strong> {nombreJugador(p.pareja1?.jugador_a)} / {nombreJugador(p.pareja1?.jugador_b)}</strong>
-              <span> vs </span>
-              <strong>{nombreJugador(p.pareja2?.jugador_a)} / {nombreJugador(p.pareja2?.jugador_b)}</strong>
-              <span> → {p.sets_pareja1} - {p.sets_pareja2}</span>
-              <span className="badge" style={{ marginLeft: 8 }}>Gana {ganadorNombres(p)}</span>
-            </div>
-            <div style={{ textAlign: 'right' }}>
-              <button className="btn danger" onClick={() => borrar(p)} style={{ marginTop: 8 }}>Borrar</button>
-            </div>
-          </li>
-        ))}
-        {partidos.length === 0 && <li className="muted">No hay partidos registrados.</li>}
-      </ul>
+      {!registrarOnly && (
+        <>
+          <h2 style={{ marginTop: 24 }}>Partidos registrados</h2>
+          <ul className="list">
+            {partidos.map((p) => (
+              <li key={p.id} className="partido-item">
+                <div className="partido-top">
+                  <span className="muted">{new Date(p.fecha + 'T00:00:00').toLocaleDateString('es-ES')}</span>
+                  <span className="badge">Gana {ganadorNombres(p)}</span>
+                </div>
+                <div className="partido-duelo">
+                  <span className="eq"><strong>{nombreJugador(p.pareja1?.jugador_a)}</strong> y <strong>{nombreJugador(p.pareja1?.jugador_b)}</strong></span>
+                  <span className="vs">{p.sets_pareja1} - {p.sets_pareja2}</span>
+                  <span className="eq"><strong>{nombreJugador(p.pareja2?.jugador_a)}</strong> y <strong>{nombreJugador(p.pareja2?.jugador_b)}</strong></span>
+                </div>
+                <div className="partido-actions">
+                  <button className="btn danger" onClick={() => borrar(p)} style={{ marginTop: 0 }}>Borrar</button>
+                </div>
+              </li>
+            ))}
+            {partidos.length === 0 && <li className="muted">No hay partidos registrados.</li>}
+          </ul>
+        </>
+      )}
     </div>
   )
 }

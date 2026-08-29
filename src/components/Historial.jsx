@@ -59,64 +59,97 @@ export default function Historial({ jugadores, partidos }) {
 
   const nom = (id) => jugadores.find((j) => j.id === id)?.apodo || '?'
 
+  const top3 = stats.slice(0, 3)
+
   return (
-    <div className="card">
-      <h2>Historial y victorias</h2>
-
-      <h3>Clasificación individual</h3>
-      <ul className="list">
-        {stats.map((s, i) => (
-          <li key={s.apodo}>
-            <span>
-              <strong>{i + 1}.</strong> {s.apodo}
-            </span>
-            <span className="muted">
-              {s.victorias}V - {s.derrotas}D · {s.setsFavor}-{s.setsContra} sets
-            </span>
-          </li>
+    <>
+      {/* Podio */}
+      <section className="podium">
+        {top3.map((s, i) => (
+          <div key={s.apodo} className={`podium-card place-${i + 1}`}>
+            <div className="podium-medal">{['🥇', '🥈', '🥉'][i]}</div>
+            <div className="podium-nombre">{s.apodo}</div>
+            <div className="podium-numero">{s.victorias} <span className="muted">V</span></div>
+          </div>
         ))}
-        {stats.length === 0 && <li className="muted">Sin datos todavía.</li>}
-      </ul>
+      </section>
 
-      <h3>Enfrentamiento entre dos jugadores</h3>
-      <div className="row">
-        <div>
-          <label>Jugador A</label>
-          <select value={a} onChange={(e) => setA(e.target.value)}>
-            <option value="">—</option>
-            {jugadores.map((j) => <option key={j.id} value={j.id}>{j.apodo}</option>)}
-          </select>
+      <div className="historial-grid">
+        {/* Clasificación */}
+        <div className="card">
+          <h2>Clasificación</h2>
+          <ul className="list">
+            {stats.map((s, i) => (
+              <li key={s.apodo}>
+                <span>
+                  <strong>{i + 1}.</strong> {s.apodo}
+                </span>
+                <span className="muted">
+                  {s.victorias}V - {s.derrotas}D · {s.setsFavor}-{s.setsContra}
+                </span>
+              </li>
+            ))}
+            {stats.length === 0 && <li className="muted">Sin datos todavía.</li>}
+          </ul>
         </div>
-        <div>
-          <label>Jugador B</label>
-          <select value={b} onChange={(e) => setB(e.target.value)}>
-            <option value="">—</option>
-            {jugadores.map((j) => <option key={j.id} value={j.id}>{j.apodo}</option>)}
-          </select>
+
+        {/* Cara a cara */}
+        <div className="card">
+          <h2>Cara a cara</h2>
+          <div className="row">
+            <div>
+              <label>Jugador A</label>
+              <select value={a} onChange={(e) => setA(e.target.value)}>
+                <option value="">—</option>
+                {jugadores.map((j) => <option key={j.id} value={j.id}>{j.apodo}</option>)}
+              </select>
+            </div>
+            <div>
+              <label>Jugador B</label>
+              <select value={b} onChange={(e) => setB(e.target.value)}>
+                <option value="">—</option>
+                {jugadores.map((j) => <option key={j.id} value={j.id}>{j.apodo}</option>)}
+              </select>
+            </div>
+          </div>
+          {head2head && (
+            <div className="h2h-result">
+              <div className="h2h-player">
+                <span className="pill">{nom(a)}</span>
+                <span className="h2h-num">{head2head.aWins}</span>
+              </div>
+              <span className="h2h-vs">VS</span>
+              <div className="h2h-player">
+                <span className="h2h-num">{head2head.bWins}</span>
+                <span className="pill">{nom(b)}</span>
+              </div>
+            </div>
+          )}
+          {head2head?.none && (
+            <p className="muted" style={{ marginTop: 10 }}>Todavía no se han enfrentado.</p>
+          )}
+        </div>
+
+        {/* Partidos */}
+        <div className="card">
+          <h2>Últimos partidos</h2>
+          <ul className="list">
+            {partidos.slice(0, 8).map((p) => (
+              <li key={p.id}>
+                <span>
+                  {nom(p.pareja1?.jugador_a)}/{nom(p.pareja1?.jugador_b)}
+                  <strong> {p.sets_pareja1}-{p.sets_pareja2} </strong>
+                  {nom(p.pareja2?.jugador_a)}/{nom(p.pareja2?.jugador_b)}
+                </span>
+                <span className="muted">
+                  {new Date(p.fecha + 'T00:00:00').toLocaleDateString('es-ES')}
+                </span>
+              </li>
+            ))}
+            {partidos.length === 0 && <li className="muted">No hay partidos todavía.</li>}
+          </ul>
         </div>
       </div>
-      {head2head && (
-        <p className="muted" style={{ marginTop: 12 }}>
-          {head2head.none
-            ? `${nom(a)} y ${nom(b)} no se han enfrentado aún.`
-            : `${nom(a)} ha ganado ${head2head.aWins} vez(es) · ${nom(b)} ha ganado ${head2head.bWins} vez(es)`}
-        </p>
-      )}
-
-      <h3>Historial de partidos</h3>
-      <ul className="list">
-        {partidos.map((p) => (
-          <li key={p.id}>
-            <span>
-              {nom(p.pareja1?.jugador_a)} / {nom(p.pareja1?.jugador_b)} vs {nom(p.pareja2?.jugador_a)} / {nom(p.pareja2?.jugador_b)}
-            </span>
-            <span className="muted">
-              {p.sets_pareja1}-{p.sets_pareja2} · {new Date(p.fecha + 'T00:00:00').toLocaleDateString('es-ES')}
-            </span>
-          </li>
-        ))}
-        {partidos.length === 0 && <li className="muted">No hay partidos todavía.</li>}
-      </ul>
-    </div>
+    </>
   )
 }

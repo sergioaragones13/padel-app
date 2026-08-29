@@ -65,16 +65,22 @@ export default function Equipos({ jugadores, partidos, teamPlans, flash, loadTea
     <div className="card">
       <h2>Equipos para el próximo partido</h2>
 
-      <button className="btn" onClick={sugerir}>Generar equipos equilibrados</button>
+      <button className="btn" onClick={sugerir}>🎲 Generar equipos equilibrados</button>
 
       {suggestion && (
-        <form onSubmit={guardarEquipos} style={{ marginTop: 16 }}>
-          <p>
-            <strong>Equipo 1:</strong> {suggestion[0][0].nombre} y {suggestion[0][1].nombre}
-            <br />
-            <strong>Equipo 2:</strong> {suggestion[1][0].nombre} y {suggestion[1][1].nombre}
-          </p>
-          <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+        <form onSubmit={guardarEquipos} className="equipo-sugerencia">
+          <div className="equipo-jeio">
+            <div className="equipo-lado">
+              <strong>Equipo 1</strong>
+              <p>{suggestion[0][0].nombre} y {suggestion[0][1].nombre}</p>
+            </div>
+            <span className="equipo-vs">VS</span>
+            <div className="equipo-lado">
+              <strong>Equipo 2</strong>
+              <p>{suggestion[1][0].nombre} y {suggestion[1][1].nombre}</p>
+            </div>
+          </div>
+          <div className="equipo-actions">
             <button className="btn" type="submit">Guardar equipos</button>
             <button className="btn secondary" type="button" onClick={() => setSuggestion(null)}>Cancelar</button>
           </div>
@@ -85,8 +91,8 @@ export default function Equipos({ jugadores, partidos, teamPlans, flash, loadTea
       <ul className="list">
         {teamPlans.map((t) => (
           <li key={t.id}>
-            <span>{t.nombre}</span>
-            <button className="btn danger" onClick={() => borrar(t.id)} style={{ marginTop: 0 }}>Quitar</button>
+            <span>🤝 {t.nombre}</span>
+            <button className="btn danger btn-sm" onClick={() => borrar(t.id)}>Quitar</button>
           </li>
         ))}
         {teamPlans.length === 0 && <li className="muted">No hay equipos guardados.</li>}

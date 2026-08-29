@@ -46,6 +46,17 @@ const equipoSchema = zod.object({
   nombre: zod.string().trim().max(40, 'Nombre muy largo').optional().or(zod.literal('')),
 })
 
+// ---------------------------------------------------------------------------
+// Parsing de rutas robusto: extrae [recurso, id?] del pathname ignorando el
+// prefijo de la plataforma (p. ej. "/functions/v1/api/partidos/<id>").
+// ---------------------------------------------------------------------------
+function parsePath(url) {
+  const parts = new URL(url).pathname.split('/').filter(Boolean)
+  // Los segmentos significativos son los últimos. El recurso es penúltimo y
+  // el id el último si existe (para DELETE). Para GET el recurso es el último.
+  return { parts, last: parts[parts.length - 1] ?? 'unknown', prev: parts[parts.length - 2] ?? '' }
+}
+
 // El único jugador con permiso de ELIMINAR un perfil es su propietario.
 async function canDeleteJugador(userId, jugadorId) {
   const { data } = await ADMIN.from('jugadores').select('auth_user_id').eq('id', jugadorId).maybeSingle()
@@ -74,14 +85,12 @@ async function handleGet(req) {
   const userId = await authorize(req)
   if (!userId) return FORBIDDEN_ERR
 
-  const url = new URL(req.url)
-  const resource = url.pathname.split('/').pop()
+  const resource = parsePath(req.url).last
 
   if (!rateLimit(`read:${userId}`, 60, 60000)) return json(req, { error: 'Demasiadas peticiones' }, 429)
 
   try {
-    if (resource === 'jugadores') {
-      const { data, error } = await ADMIN.from('jugadores').select('id, apodo, creado_en, auth_user_id').order('apodo')
+    if (resource === 'jugadores') {      const { data, error } = await ADMIN.from('jugadores').select('id, apodo, creado_en, auth_user_id').order('apodo')
       if (error) return json(req, { error: 'Error' }, 500)
       return json(req, (data ?? []).map(({ auth_user_id, ...j }) => ({ id: j.id, apodo: j.apodo, es_mio: auth_user_id === userId })))
     }
@@ -122,8 +131,7 @@ async function handlePost(req) {
   const userId = await authorize(req)
   if (!userId) return FORBIDDEN_ERR
 
-  const url = new URL(req.url)
-  const resource = url.pathname.split('/').pop()
+  const resource = parsePath(req.url).last
 
   const { data, error } = await readJson(req)
   if (error) return json(req, { error }, 400)
@@ -193,11 +201,8 @@ async function handleDelete(req) {
   const userId = await authorize(req)
   if (!userId) return FORBIDDEN_ERR
 
-  const url = new URL(req.url)
-  const parts = url.pathname.split('/').filter(Boolean)
-  const resource = parts[parts.length - 2]
-  const id = parts[parts.length - 1]
-  if (!id) return json(req, { error: 'Falta identificador' }, 400)
+  const { prev: resource, last: id } = parsePath(req.url)
+  if (id === 'unknown') return json(req, { error: 'Falta identificador' }, 400)
 
   if (!rateLimit(`delete:${userId}`, 20, 60000)) return json(req, { error: 'Demasiadas peticiones' }, 429)
 

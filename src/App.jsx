@@ -9,23 +9,25 @@ import Equipos from './components/Equipos.jsx'
 import Fechas from './components/Fechas.jsx'
 
 const TABS = [
-  { id: 'jugadores', label: 'Jugadores', icon: '👥' },
+  { id: 'historial', label: 'Ranking', icon: '🥇' },
   { id: 'partidos', label: 'Partidos', icon: '🎾' },
-  { id: 'historial', label: 'Historial', icon: '📊' },
+  { id: 'registrar', label: 'Registrar', icon: '➕', primary: true },
   { id: 'equipos', label: 'Equipos', icon: '🤝' },
   { id: 'fechas', label: 'Fechas', icon: '📅' },
+  { id: 'jugadores', label: 'Jugadores', icon: '👥' },
 ]
 
 export default function App() {
   const [session, setSession] = useState(null)
   const [loadingSession, setLoadingSession] = useState(true)
-  const [tab, setTab] = useState('partidos')
+  const [tab, setTab] = useState('historial')
   const [jugadores, setJugadores] = useState([])
   const [partidos, setPartidos] = useState([])
   const [citas, setCitas] = useState([])
   const [teamPlans, setTeamPlans] = useState([])
   const [msg, setMsg] = useState(null)
   const [loading, setLoading] = useState(true)
+  const [refreshing, setRefreshing] = useState(false)
 
   const flash = useCallback((text, ok = true) => {
     setMsg({ text, ok })
@@ -49,6 +51,7 @@ export default function App() {
       flash(err.message, false)
     } finally {
       setLoading(false)
+      setRefreshing(false)
     }
   }, [flash])
 
@@ -67,6 +70,11 @@ export default function App() {
     if (session) loadAll()
   }, [session, loadAll])
 
+  const refetch = () => {
+    setRefreshing(true)
+    loadAll()
+  }
+
   const logout = async () => {
     await supabase.auth.signOut()
     setSession(null)
@@ -78,7 +86,7 @@ export default function App() {
   }
 
   if (!session) {
-    return <Auth onAuth={() => {}} />
+    return <Auth />
   }
 
   const yo = jugadores.find((j) => j.es_mio)
@@ -99,6 +107,8 @@ export default function App() {
     }
   }
 
+  const active = tab
+
   return (
     <div className="app">
       <header className="topbar">
@@ -113,7 +123,7 @@ export default function App() {
           <div className="avatar">{yo?.apodo?.charAt(0)?.toUpperCase() || session.user.email?.charAt(0)?.toUpperCase()}</div>
           <div className="user-info">
             <strong>{yo?.apodo || 'Tú'}</strong>
-            <button className="link-btn" onClick={logout}>Cerrar sesión</button>
+            <button className="link-btn" onClick={logout} disabled={refreshing}>Cerrar sesión</button>
           </div>
         </div>
       </header>
@@ -138,39 +148,58 @@ export default function App() {
         </div>
       )}
 
-      <nav>
+      <nav className="topnav">
         {TABS.map((t) => (
           <button
             key={t.id}
-            className={tab === t.id ? 'active' : ''}
+            className={`${active === t.id ? 'active' : ''} ${t.primary ? 'primary' : ''}`}
             onClick={() => setTab(t.id)}
           >
-            <span className="tab-icon">{t.icon}</span> {t.label}
+            <span className="tab-icon">{t.icon}</span> <span className="tab-label">{t.label}</span>
           </button>
         ))}
       </nav>
 
-      {loading && <div className="center-screen muted">Cargando datos...</div>}
+      <main className="content">
+        {refreshing && <div className="center-screen muted">Actualizando...</div>}
+        {!refreshing && loading && <div className="center-screen muted">Cargando datos...</div>}
 
-      {!loading && (
-        <>
-          {tab === 'jugadores' && (
-            <Jugadores jugadores={jugadores} flash={flash} loadJugadores={loadAll} />
-          )}
-          {tab === 'partidos' && (
-            <Partidos jugadores={jugadores} partidos={partidos} flash={flash} reloadAll={loadAll} />
-          )}
-          {tab === 'historial' && (
-            <Historial jugadores={jugadores} partidos={partidos} />
-          )}
-          {tab === 'equipos' && (
-            <Equipos jugadores={jugadores} partidos={partidos} teamPlans={teamPlans} flash={flash} loadTeamPlans={loadAll} />
-          )}
-          {tab === 'fechas' && (
-            <Fechas citas={citas} flash={flash} loadCitas={loadAll} />
-          )}
-        </>
-      )}
+        {!loading && !refreshing && (
+          <>
+            {active === 'jugadores' && (
+              <Jugadores jugadores={jugadores} flash={flash} loadJugadores={refetch} />
+            )}
+            {active === 'partidos' && (
+              <Partidos jugadores={jugadores} partidos={partidos} flash={flash} reloadAll={refetch} />
+            )}
+            {active === 'registrar' && (
+              <Partidos jugadores={jugadores} partidos={partidos} flash={flash} reloadAll={refetch} registrarOnly />
+            )}
+            {active === 'historial' && (
+              <Historial jugadores={jugadores} partidos={partidos} />
+            )}
+            {active === 'equipos' && (
+              <Equipos jugadores={jugadores} partidos={partidos} teamPlans={teamPlans} flash={flash} loadTeamPlans={refetch} />
+            )}
+            {active === 'fechas' && (
+              <Fechas citas={citas} flash={flash} loadCitas={refetch} />
+            )}
+          </>
+        )}
+      </main>
+
+      <nav className="bottomnav">
+        {TABS.slice(0, 5).map((t) => (
+          <button
+            key={t.id}
+            className={`${active === t.id ? 'active' : ''} ${t.primary ? 'primary' : ''}`}
+            onClick={() => setTab(t.id)}
+          >
+            <span className="tab-icon">{t.icon}</span>
+            <span className="tab-label">{t.label}</span>
+          </button>
+        ))}
+      </nav>
     </div>
   )
 }

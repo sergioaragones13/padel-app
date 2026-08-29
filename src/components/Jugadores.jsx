@@ -19,10 +19,10 @@ export default function Jugadores({ jugadores, flash, loadJugadores }) {
   }
 
   const eliminar = async (id, apodo) => {
-    if (!confirm(`¿Eliminar a ${apodo}? Solo puedes eliminar tu propio perfil.`)) return
+    if (!confirm(`¿Eliminar tu perfil "${apodo}"?`)) return
     try {
       await api.borrarJugador(id)
-      flash(`Jugador ${apodo} eliminado`)
+      flash(`Perfil ${apodo} eliminado`)
       loadJugadores()
     } catch (err) {
       flash(err.message, false)
@@ -33,36 +33,24 @@ export default function Jugadores({ jugadores, flash, loadJugadores }) {
     <div className="card">
       <h2>Jugadores</h2>
       <p className="muted" style={{ marginBottom: 8 }}>
-        Cada amigo tiene su perfil (apodo). Aquí solo puedes eliminar tu propio perfil.
+        Cada amigo tiene su perfil con su apodo. Solo puedes eliminar el tuyo.
       </p>
-      <form onSubmit={crear}>
-        <label>Nuevo jugador</label>
-        <div className="row">
-          <div>
-            <input
-              value={nombre}
-              placeholder="Apodo del jugador"
-              onChange={(e) => setNombre(e.target.value)}
-            />
-          </div>
-          <div style={{ flex: '0 0 auto' }}>
-            <button className="btn" type="submit">Añadir</button>
-          </div>
-        </div>
-      </form>
 
-      <ul className="list" style={{ marginTop: 16 }}>
+      <ul className="list">
         {jugadores.map((j) => (
           <li key={j.id}>
-            <span>{j.apodo}</span>
-            <button className="btn danger" onClick={() => eliminar(j.id, j.apodo)} style={{ marginTop: 0 }}>
-              Eliminar
-            </button>
+            <span>
+              {j.apodo}
+              {j.es_mio && <span className="badge" style={{ marginLeft: 8 }}>Tú</span>}
+            </span>
+            {j.es_mio && (
+              <button className="btn danger btn-sm" onClick={() => eliminar(j.id, j.apodo)}>
+                Eliminar
+              </button>
+            )}
           </li>
         ))}
-        {jugadores.length === 0 && (
-          <li className="muted">Aún no hay jugadores.</li>
-        )}
+        {jugadores.length === 0 && <li className="muted">Aún no hay jugadores.</li>}
       </ul>
     </div>
   )

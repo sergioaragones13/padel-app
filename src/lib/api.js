@@ -4,6 +4,10 @@ import { supabase } from './supabase.js'
 // Cliente de la API. Todas las llamadas a datos van por las Edge Functions
 // de Supabase (backend seguro), nunca directo a tablas con la anon key.
 // Cada petición envía el JWT del usuario autenticado.
+//
+// Las Edge Functions se invocan como:
+//   <SUPABASE_URL>/functions/v1/<nombre-funcion>/<recurso>/<id?>
+// Donde <nombre-funcion> es "register" o "api".
 // ---------------------------------------------------------------------------
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL
@@ -14,11 +18,11 @@ async function getToken() {
   return data?.session?.access_token ?? null
 }
 
-async function request(path, method, body) {
+async function request(fnPath, method, body) {
   const token = await getToken()
   if (!token) throw new Error('No autenticado')
 
-  const res = await fetch(`${FUNC_BASE}/${path}`, {
+  const res = await fetch(`${FUNC_BASE}/${fnPath}`, {
     method,
     headers: {
       'Content-Type': 'application/json',
@@ -38,24 +42,24 @@ async function request(path, method, body) {
 }
 
 export const api = {
-  // Perfil / registro
+  // Perfil / registro (función "register")
   register: (apodo) => request('register', 'POST', { apodo }),
 
-  // Lectura
-  jugadores: () => request('jugadores', 'GET'),
-  partidos: () => request('partidos', 'GET'),
-  citas: () => request('citas', 'GET'),
-  equipos: () => request('equipos', 'GET'),
+  // Lectura (función "api")
+  jugadores: () => request('api/jugadores', 'GET'),
+  partidos: () => request('api/partidos', 'GET'),
+  citas: () => request('api/citas', 'GET'),
+  equipos: () => request('api/equipos', 'GET'),
 
-  // Escritura
-  crearJugador: (nombre) => request('jugador', 'POST', { nombre }),
-  crearPartido: (p) => request('partido', 'POST', p),
-  crearFecha: (f) => request('fecha', 'POST', f),
-  crearEquipo: (e) => request('equipo', 'POST', e),
+  // Escritura (función "api")
+  crearJugador: (nombre) => request('api/jugador', 'POST', { nombre }),
+  crearPartido: (p) => request('api/partido', 'POST', p),
+  crearFecha: (f) => request('api/fecha', 'POST', f),
+  crearEquipo: (e) => request('api/equipo', 'POST', e),
 
-  // Borrado
-  borrarJugador: (id) => request(`jugadores/${id}`, 'DELETE'),
-  borrarPartido: (id) => request(`partidos/${id}`, 'DELETE'),
-  borrarFecha: (id) => request(`fechas/${id}`, 'DELETE'),
-  borrarEquipo: (id) => request(`equipos/${id}`, 'DELETE'),
+  // Borrado (función "api")
+  borrarJugador: (id) => request(`api/jugadores/${id}`, 'DELETE'),
+  borrarPartido: (id) => request(`api/partidos/${id}`, 'DELETE'),
+  borrarFecha: (id) => request(`api/fechas/${id}`, 'DELETE'),
+  borrarEquipo: (id) => request(`api/equipos/${id}`, 'DELETE'),
 }
