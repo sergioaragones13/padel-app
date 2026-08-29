@@ -11,7 +11,7 @@ export default function Fechas({ citas, flash, loadCitas }) {
     if (!fecha) { flash('Indica una fecha', false); return }
     try {
       await api.crearFecha({ fecha, hora, descripcion })
-      flash('Partido programado')
+      flash('Partido programado 📅')
       setHora('')
       setDescripcion('')
       loadCitas()
@@ -32,11 +32,20 @@ export default function Fechas({ citas, flash, loadCitas }) {
   }
 
   const hoy = new Date(new Date().setHours(0, 0, 0, 0))
+  const proximas = citas
+    .filter((c) => new Date(c.fecha + 'T00:00:00') >= hoy)
+    .sort((x, y) => new Date(x.fecha) - new Date(y.fecha))
+  const pasadas = citas
+    .filter((c) => new Date(c.fecha + 'T00:00:00') < hoy)
+    .sort((x, y) => new Date(y.fecha) - new Date(x.fecha))
+
+  const formatear = (f) =>
+    new Date(f + 'T00:00:00').toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' })
 
   return (
     <div className="card">
       <h2>Programar partido</h2>
-      <form onSubmit={crear}>
+      <form onSubmit={crear} className="form-fecha">
         <div className="row">
           <div>
             <label>Fecha</label>
@@ -52,25 +61,46 @@ export default function Fechas({ citas, flash, loadCitas }) {
         <button className="btn" type="submit">Programar</button>
       </form>
 
-      <h2 style={{ marginTop: 24 }}>Próximos partidos</h2>
-      <ul className="list">
-        {citas
-          .filter((c) => new Date(c.fecha + 'T00:00:00') >= hoy)
-          .sort((x, y) => new Date(x.fecha) - new Date(y.fecha))
-          .map((c) => (
-            <li key={c.id} style={{ flexDirection: 'column', alignItems: 'stretch' }}>
-              <div>
-                <strong>{new Date(c.fecha + 'T00:00:00').toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' })}</strong>
-                {c.hora && <span>, {c.hora}</span>}
-                {c.descripcion && <span className="muted"> · {c.descripcion}</span>}
+      <h2 className="sub-head">Próximos partidos</h2>
+      {proximas.length === 0 ? (
+        <div className="empty-state">
+          <span className="empty-icon">🗓️</span>
+          <p>No hay partidos programados.</p>
+          <p className="muted">Programa el próximo para que no se os escape.</p>
+        </div>
+      ) : (
+        <ul className="list">
+          {proximas.map((c) => (
+            <li key={c.id} className="fecha-item">
+              <div className="fecha-main">
+                <span className="fecha-dia">
+                  {new Date(c.fecha + 'T00:00:00').toLocaleDateString('es-ES', { weekday: 'short' }).toUpperCase()}
+                </span>
+                <div className="fecha-info">
+                  <strong>{formatear(c.fecha).replace(/^\w/, (s) => s.toUpperCase())}</strong>
+                  {c.hora && <span className="muted"> · {c.hora}</span>}
+                  {c.descripcion && <p className="muted">{c.descripcion}</p>}
+                </div>
               </div>
-              <div style={{ textAlign: 'right' }}>
-                <button className="btn danger" onClick={() => borrar(c.id)} style={{ marginTop: 8 }}>Cancelar</button>
-              </div>
+              <button className="btn danger btn-sm" onClick={() => borrar(c.id)}>Cancelar</button>
             </li>
           ))}
-        {citas.length === 0 && <li className="muted">No hay partidos programados.</li>}
-      </ul>
+        </ul>
+      )}
+
+      {pasadas.length > 0 && (
+        <>
+          <h2 className="sub-head">Partidos pasados</h2>
+          <ul className="list">
+            {pasadas.map((c) => (
+              <li key={c.id} className="fecha-item dim">
+                <div className="fecha-main"><strong>{formatear(c.fecha)}</strong></div>
+                <button className="btn danger btn-sm" onClick={() => borrar(c.id)}>Quitar</button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
     </div>
   )
 }

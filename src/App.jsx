@@ -2,6 +2,7 @@ import { useEffect, useState, useCallback } from 'react'
 import { supabase } from './lib/supabase.js'
 import { api } from './lib/api.js'
 import Auth from './components/Auth.jsx'
+import Home from './components/Home.jsx'
 import Jugadores from './components/Jugadores.jsx'
 import Partidos from './components/Partidos.jsx'
 import Historial from './components/Historial.jsx'
@@ -9,18 +10,18 @@ import Equipos from './components/Equipos.jsx'
 import Fechas from './components/Fechas.jsx'
 
 const TABS = [
-  { id: 'historial', label: 'Ranking', icon: '🥇' },
+  { id: 'inicio', label: 'Inicio', icon: '🏠' },
+  { id: 'ranking', label: 'Ranking', icon: '🥇' },
   { id: 'partidos', label: 'Partidos', icon: '🎾' },
-  { id: 'registrar', label: 'Registrar', icon: '➕', primary: true },
+  { id: 'fechas', label: 'Agenda', icon: '📅' },
   { id: 'equipos', label: 'Equipos', icon: '🤝' },
-  { id: 'fechas', label: 'Fechas', icon: '📅' },
   { id: 'jugadores', label: 'Jugadores', icon: '👥' },
 ]
 
 export default function App() {
   const [session, setSession] = useState(null)
   const [loadingSession, setLoadingSession] = useState(true)
-  const [tab, setTab] = useState('historial')
+  const [tab, setTab] = useState('inicio')
   const [jugadores, setJugadores] = useState([])
   const [partidos, setPartidos] = useState([])
   const [citas, setCitas] = useState([])
@@ -107,7 +108,10 @@ export default function App() {
     }
   }
 
-  const active = tab
+  const go = (id) => {
+    setTab(id)
+    window.scrollTo({ top: 0 })
+  }
 
   return (
     <div className="app">
@@ -123,7 +127,7 @@ export default function App() {
           <div className="avatar">{yo?.apodo?.charAt(0)?.toUpperCase() || session.user.email?.charAt(0)?.toUpperCase()}</div>
           <div className="user-info">
             <strong>{yo?.apodo || 'Tú'}</strong>
-            <button className="link-btn" onClick={logout} disabled={refreshing}>Cerrar sesión</button>
+            <button className="link-btn" onClick={logout}>Cerrar sesión</button>
           </div>
         </div>
       </header>
@@ -131,31 +135,20 @@ export default function App() {
       {msg && <div className={`msg ${msg.ok ? 'ok' : 'err'}`}>{msg.text}</div>}
 
       {!yo && !loading && (
-        <div className="card">
-          <h2>Tu perfil</h2>
-          <p className="muted">Elige tu apodo para aparecer en la liga. Cada jugador del grupo tiene el suyo.</p>
-          <form onSubmit={crearApodo}>
-            <label>Apodo</label>
-            <div className="row">
-              <div>
-                <input name="apodo" placeholder="Tu apodo en el grupo" maxLength={20} />
-              </div>
-              <div style={{ flex: '0 0 auto' }}>
-                <button className="btn" type="submit">Crear mi perfil</button>
-              </div>
-            </div>
+        <div className="card highlight">
+          <h2>Primero, dinos tu apodo</h2>
+          <p>Es el nombre con el que te verán tus amigos en la liga. Cada uno tiene el suyo.</p>
+          <form onSubmit={crearApodo} className="inline-form">
+            <input name="apodo" placeholder="Tu apodo (ej: Sergio)" maxLength={20} required minLength={2} />
+            <button className="btn" type="submit">Guardar</button>
           </form>
         </div>
       )}
 
       <nav className="topnav">
         {TABS.map((t) => (
-          <button
-            key={t.id}
-            className={`${active === t.id ? 'active' : ''} ${t.primary ? 'primary' : ''}`}
-            onClick={() => setTab(t.id)}
-          >
-            <span className="tab-icon">{t.icon}</span> <span className="tab-label">{t.label}</span>
+          <button key={t.id} className={tab === t.id ? 'active' : ''} onClick={() => go(t.id)}>
+            <span className="tab-icon">{t.icon}</span> {t.label}
           </button>
         ))}
       </nav>
@@ -166,35 +159,28 @@ export default function App() {
 
         {!loading && !refreshing && (
           <>
-            {active === 'jugadores' && (
-              <Jugadores jugadores={jugadores} flash={flash} loadJugadores={refetch} />
+            {tab === 'inicio' && (
+              <Home
+                yo={yo}
+                jugadores={jugadores}
+                partidos={partidos}
+                citas={citas}
+                teamPlans={teamPlans}
+                go={go}
+              />
             )}
-            {active === 'partidos' && (
-              <Partidos jugadores={jugadores} partidos={partidos} flash={flash} reloadAll={refetch} />
-            )}
-            {active === 'registrar' && (
-              <Partidos jugadores={jugadores} partidos={partidos} flash={flash} reloadAll={refetch} registrarOnly />
-            )}
-            {active === 'historial' && (
-              <Historial jugadores={jugadores} partidos={partidos} />
-            )}
-            {active === 'equipos' && (
-              <Equipos jugadores={jugadores} partidos={partidos} teamPlans={teamPlans} flash={flash} loadTeamPlans={refetch} />
-            )}
-            {active === 'fechas' && (
-              <Fechas citas={citas} flash={flash} loadCitas={refetch} />
-            )}
+            {tab === 'jugadores' && <Jugadores jugadores={jugadores} flash={flash} loadJugadores={refetch} />}
+            {tab === 'partidos' && <Partidos jugadores={jugadores} partidos={partidos} flash={flash} reloadAll={refetch} />}
+            {tab === 'ranking' && <Historial jugadores={jugadores} partidos={partidos} />}
+            {tab === 'equipos' && <Equipos jugadores={jugadores} partidos={partidos} teamPlans={teamPlans} flash={flash} loadTeamPlans={refetch} />}
+            {tab === 'fechas' && <Fechas citas={citas} flash={flash} loadCitas={refetch} />}
           </>
         )}
       </main>
 
       <nav className="bottomnav">
         {TABS.slice(0, 5).map((t) => (
-          <button
-            key={t.id}
-            className={`${active === t.id ? 'active' : ''} ${t.primary ? 'primary' : ''}`}
-            onClick={() => setTab(t.id)}
-          >
+          <button key={t.id} className={tab === t.id ? 'active' : ''} onClick={() => go(t.id)}>
             <span className="tab-icon">{t.icon}</span>
             <span className="tab-label">{t.label}</span>
           </button>
