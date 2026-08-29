@@ -9,7 +9,7 @@ export default function Jugadores({ jugadores, flash, loadJugadores }) {
     const n = nombre.trim()
     if (n.length < 2) { flash('El apodo debe tener al menos 2 caracteres', false); return }
     try {
-      await api.crearJugador(n)
+      await api.register(n)
       flash(`"${n}" añadido a la liga`)
       setNombre('')
       loadJugadores()
