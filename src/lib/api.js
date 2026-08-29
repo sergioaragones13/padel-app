@@ -1,64 +1,66 @@
 import { supabase } from './supabase.js'
 
 // ---------------------------------------------------------------------------
-// Cliente de datos. Acceso DIRECTO a la base de datos (PostgREST) usando el
-// usuario autenticado y las políticas RLS de Supabase. No depende de Edge
-// Functions ni de desplegar backend: con el esquema SQL aplicado, funciona.
-//
-// RLS: solo los usuarios autenticados leen/escriben. Cada usuario solo puede
-// crear/editar/borrar su propio perfil en "jugadores".
+// Acceso DIRECTO a la base de datos (PostgREST) con el usuario autenticado.
+// Consultas PLANAS y simples (sin joins), los nombres de jugador se resuelven
+// en el frontend a partir de la lista de jugadores. Mínimo riesgo de error.
 // ---------------------------------------------------------------------------
 
-const user = () => supabase.auth.getUser()
-
-async function requireUser() {
-  const { data, error } = await supabase.auth.getUser()
-  if (error || !data?.user) throw new Error('No autenticado')
-  return data.user
-}
-
-function errorMsg(err, fallback) {
-  return err?.message?.replace(/^.*?: /, '') || fallback
+function errMsg(e, fb) {
+  if (!e) return fb
+  return String(e.message || '').replace(/^.*?: /, '').trim() || fb
 }
 
 export const api = {
-  // Perfil propio
   async register(apodo) {
-    const u = await requireUser()
-    const { data, error } = await supabase
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) throw new Error('No autenticado')
+    const { error } = await supabase
       .from('jugadores')
-      .insert({ auth_user_id: u.id, apodo })
-      .select()
-      .single()
+      .insert({ auth_user_id: user.id, apodo })
     if (error) {
-      if (error.message?.includes('duplicate')) throw new Error('Ya tienes un perfil creado')
-      throw new Error(errorMsg(error, 'No se pudo crear el perfil'))
+      if (String(error.message).toLowerCase().includes('duplicate')) {
+        throw new Error('Ya tienes un perfil creado')
+      }
+      throw new Error(errMsg(error, 'No se pudo crear el perfil'))
     }
-    return data
   },
 
   async jugadores() {
-    const u = await requireUser()
+    const { data: { user } } = await supabase.auth.getUser()
     const { data, error } = await supabase
       .from('jugadores')
       .select('id, apodo, auth_user_id')
       .order('apodo')
-    if (error) throw new Error(errorMsg(error, 'Error al leer jugadores'))
-    return (data || []).map((j) => ({ ...j, es_mio: j.auth_user_id === u.id }))
+    if (error) throw new Error(errMsg(error, 'Error al leer jugadores'))
+    const uid = user?.id
+    return (data || []).map((j) => ({ ...j, es_mio: j.auth_user_id === uid }))
   },
 
-  // Partidos con sus parejas (nombres de jugador resueltos en el frontend)
+  // Partidos planos: trae filas y las relaciones (parejas) se resuelven después.
   async partidos() {
+    const { data: parejas, error: errP } = await supabase
+      .from('parejas')
+      .select('id, jugador_a, jugador_b')
+    if (errP) throw new Error(errMsg(errP, 'Error al leer parejas'))
+
     const { data, error } = await supabase
       .from('partidos')
-      .select(`
-        id, fecha, sets_pareja1, sets_pareja2, ganador,
-        pareja1:parejas!partidos_pareja1_fkey (id, jugador_a, jugador_b),
-        pareja2:parejas!partidos_pareja2_fkey (id, jugador_a, jugador_b)
-      `)
+      .select('id, fecha, pareja1, pareja2, sets_pareja1, sets_pareja2, ganador')
       .order('fecha', { ascending: false })
-    if (error) throw new Error(errorMsg(error, 'Error al leer partidos'))
-    return data || []
+    if (error) throw new Error(errMsg(error, 'Error al leer partidos'))
+
+    const mapa = {}
+    ;(parejas || []).forEach((p) => { mapa[p.id] = p })
+    return (data || []).map((p) => ({
+      id: p.id,
+      fecha: p.fecha,
+      sets_pareja1: p.sets_pareja1,
+      sets_pareja2: p.sets_pareja2,
+      ganador: p.ganador,
+      pareja1: mapa[p.pareja1] || null,
+      pareja2: mapa[p.pareja2] || null,
+    }))
   },
 
   async citas() {
@@ -66,79 +68,66 @@ export const api = {
       .from('citas')
       .select('id, fecha, hora, descripcion')
       .order('fecha')
-    if (error) throw new Error(errorMsg(error, 'Error al leer agenda'))
+    if (error) throw new Error(errMsg(error, 'Error al leer agenda'))
     return data || []
   },
 
   async equipos() {
     const { data, error } = await supabase
       .from('equipos')
-      .select('id, jugador_1, jugador_2, nombre')
-      .order('creado_en', { ascending: false })
-    if (error) throw new Error(errorMsg(error, 'Error al leer equipos'))
+      .select('id, jugador_1, jugador_2, nombre, partido_id')
+      .order('partido_id', { ascending: false })
+    if (error) throw new Error(errMsg(error, 'Error al leer equipos'))
     return data || []
   },
 
-  // Registrar un partido: crea las dos parejas y luego el partido.
   async crearPartido({ fecha, jugador1, jugador2, jugador3, jugador4, sets_pareja1, sets_pareja2 }) {
-    const insPareja = async (jugador_a, jugador_b) => {
-      const { data, error } = await supabase.from('parejas').insert({ jugador_a, jugador_b }).select().single()
-      if (error) throw new Error(errorMsg(error, 'Error al crear pareja'))
+    const ins = async (a, b) => {
+      const { data, error } = await supabase.from('parejas').insert({ jugador_a: a, jugador_b: b }).select('id').single()
+      if (error) throw new Error(errMsg(error, 'No se pudo crear la pareja'))
       return data.id
     }
-    const p1 = await insPareja(jugador1, jugador2)
-    const p2 = await insPareja(jugador3, jugador4)
+    const p1 = await ins(jugador1, jugador2)
+    const p2 = await ins(jugador3, jugador4)
     const ganador = sets_pareja1 > sets_pareja2 ? 'pareja1' : 'pareja2'
-    const { data, error } = await supabase
-      .from('partidos')
-      .insert({ fecha, pareja1: p1, pareja2: p2, sets_pareja1, sets_pareja2, ganador })
-      .select()
-      .single()
-    if (error) throw new Error(errorMsg(error, 'Error al registrar partido'))
-    return data
+    const { error } = await supabase.from('partidos').insert({
+      fecha, pareja1: p1, pareja2: p2, sets_pareja1, sets_pareja2, ganador,
+    })
+    if (error) throw new Error(errMsg(error, 'No se pudo registrar el partido'))
   },
 
   async borrarPartido(id) {
     const { error } = await supabase.from('partidos').delete().eq('id', id)
-    if (error) throw new Error(errorMsg(error, 'Error al borrar partido'))
+    if (error) throw new Error(errMsg(error, 'No se pudo borrar el partido'))
   },
 
   async crearFecha({ fecha, hora, descripcion }) {
-    const { data, error } = await supabase
-      .from('citas')
-      .insert({ fecha, hora: hora || null, descripcion: descripcion || null })
-      .select()
-      .single()
-    if (error) throw new Error(errorMsg(error, 'Error al programar'))
-    return data
+    const { error } = await supabase.from('citas').insert({
+      fecha, hora: hora || null, descripcion: descripcion || null,
+    })
+    if (error) throw new Error(errMsg(error, 'No se pudo programar'))
   },
 
   async borrarFecha(id) {
     const { error } = await supabase.from('citas').delete().eq('id', id)
-    if (error) throw new Error(errorMsg(error, 'Error al cancelar'))
+    if (error) throw new Error(errMsg(error, 'No se pudo cancelar'))
   },
 
   async crearEquipo({ jugador_1, jugador_2, nombre }) {
-    const { data, error } = await supabase
-      .from('equipos')
-      .insert({ jugador_1, jugador_2, nombre })
-      .select()
-      .single()
-    if (error) throw new Error(errorMsg(error, 'Error al guardar equipo'))
-    return data
+    const { error } = await supabase.from('equipos').insert({ jugador_1, jugador_2, nombre })
+    if (error) throw new Error(errMsg(error, 'No se pudo guardar el equipo'))
   },
 
   async borrarEquipo(id) {
     const { error } = await supabase.from('equipos').delete().eq('id', id)
-    if (error) throw new Error(errorMsg(error, 'Error al borrar equipo'))
+    if (error) throw new Error(errMsg(error, 'No se pudo quitar el equipo'))
   },
 
   async borrarJugador(id) {
-    const u = await requireUser()
-    // Solo permitido si es tu propio perfil
+    const { data: { user } } = await supabase.auth.getUser()
     const { data: j } = await supabase.from('jugadores').select('auth_user_id').eq('id', id).single()
-    if (!j || j.auth_user_id !== u.id) throw new Error('Solo puedes eliminar tu propio perfil')
+    if (j && j.auth_user_id !== user?.id) throw new Error('Solo puedes eliminar tu propio perfil')
     const { error } = await supabase.from('jugadores').delete().eq('id', id)
-    if (error) throw new Error(errorMsg(error, 'Error al eliminar perfil'))
+    if (error) throw new Error(errMsg(error, 'No se pudo eliminar el perfil'))
   },
 }
