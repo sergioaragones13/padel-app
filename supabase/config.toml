@@ -1,0 +1,18 @@
+project_id = "kzjmbrytfwxhudvwqrga"
+
+# ---------- Edge Functions ----------
+# verify_jwt = true: la plataforma exige un JWT válido en cada petición.
+# La función además valida el JWT y la identidad del usuario internamente.
+
+[functions.register]
+verify_jwt = true
+
+[functions.api]
+verify_jwt = true
+
+# ---------- Variables de entorno de las funciones ----------
+# Se definen en el Dashboard: Edge Functions > <función> > Secrets.
+# Ejemplo:
+#   ALLOWED_ORIGINS=http://localhost:5173,https://sergioaragones13.github.io
+#
+# (service_role, anon key y project url las inyecta Supabase automáticamente)
