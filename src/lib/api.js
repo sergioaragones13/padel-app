@@ -1,65 +1,144 @@
 import { supabase } from './supabase.js'
 
 // ---------------------------------------------------------------------------
-// Cliente de la API. Todas las llamadas a datos van por las Edge Functions
-// de Supabase (backend seguro), nunca directo a tablas con la anon key.
-// Cada petición envía el JWT del usuario autenticado.
+// Cliente de datos. Acceso DIRECTO a la base de datos (PostgREST) usando el
+// usuario autenticado y las políticas RLS de Supabase. No depende de Edge
+// Functions ni de desplegar backend: con el esquema SQL aplicado, funciona.
 //
-// Las Edge Functions se invocan como:
-//   <SUPABASE_URL>/functions/v1/<nombre-funcion>/<recurso>/<id?>
-// Donde <nombre-funcion> es "register" o "api".
+// RLS: solo los usuarios autenticados leen/escriben. Cada usuario solo puede
+// crear/editar/borrar su propio perfil en "jugadores".
 // ---------------------------------------------------------------------------
 
-const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL
-const FUNC_BASE = `${SUPABASE_URL}/functions/v1`
+const user = () => supabase.auth.getUser()
 
-async function getToken() {
-  const { data } = await supabase.auth.getSession()
-  return data?.session?.access_token ?? null
+async function requireUser() {
+  const { data, error } = await supabase.auth.getUser()
+  if (error || !data?.user) throw new Error('No autenticado')
+  return data.user
 }
 
-async function request(fnPath, method, body) {
-  const token = await getToken()
-  if (!token) throw new Error('No autenticado')
-
-  const res = await fetch(`${FUNC_BASE}/${fnPath}`, {
-    method,
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-    },
-    body: body ? JSON.stringify(body) : undefined,
-  })
-
-  const data = await res.json().catch(() => null)
-  if (!res.ok) {
-    const msg = data?.error ?? `Error ${res.status}`
-    const err = new Error(msg)
-    err.status = res.status
-    throw err
-  }
-  return data
+function errorMsg(err, fallback) {
+  return err?.message?.replace(/^.*?: /, '') || fallback
 }
 
 export const api = {
-  // Perfil / registro (función "register")
-  register: (apodo) => request('register', 'POST', { apodo }),
+  // Perfil propio
+  async register(apodo) {
+    const u = await requireUser()
+    const { data, error } = await supabase
+      .from('jugadores')
+      .insert({ auth_user_id: u.id, apodo })
+      .select()
+      .single()
+    if (error) {
+      if (error.message?.includes('duplicate')) throw new Error('Ya tienes un perfil creado')
+      throw new Error(errorMsg(error, 'No se pudo crear el perfil'))
+    }
+    return data
+  },
 
-  // Lectura (función "api")
-  jugadores: () => request('api/jugadores', 'GET'),
-  partidos: () => request('api/partidos', 'GET'),
-  citas: () => request('api/citas', 'GET'),
-  equipos: () => request('api/equipos', 'GET'),
+  async jugadores() {
+    const u = await requireUser()
+    const { data, error } = await supabase
+      .from('jugadores')
+      .select('id, apodo, auth_user_id')
+      .order('apodo')
+    if (error) throw new Error(errorMsg(error, 'Error al leer jugadores'))
+    return (data || []).map((j) => ({ ...j, es_mio: j.auth_user_id === u.id }))
+  },
 
-  // Escritura (función "api")
-  crearJugador: (nombre) => request('api/jugador', 'POST', { nombre }),
-  crearPartido: (p) => request('api/partido', 'POST', p),
-  crearFecha: (f) => request('api/fecha', 'POST', f),
-  crearEquipo: (e) => request('api/equipo', 'POST', e),
+  // Partidos con sus parejas (nombres de jugador resueltos en el frontend)
+  async partidos() {
+    const { data, error } = await supabase
+      .from('partidos')
+      .select(`
+        id, fecha, sets_pareja1, sets_pareja2, ganador,
+        pareja1:parejas!partidos_pareja1_fkey (id, jugador_a, jugador_b),
+        pareja2:parejas!partidos_pareja2_fkey (id, jugador_a, jugador_b)
+      `)
+      .order('fecha', { ascending: false })
+    if (error) throw new Error(errorMsg(error, 'Error al leer partidos'))
+    return data || []
+  },
 
-  // Borrado (función "api")
-  borrarJugador: (id) => request(`api/jugadores/${id}`, 'DELETE'),
-  borrarPartido: (id) => request(`api/partidos/${id}`, 'DELETE'),
-  borrarFecha: (id) => request(`api/fechas/${id}`, 'DELETE'),
-  borrarEquipo: (id) => request(`api/equipos/${id}`, 'DELETE'),
+  async citas() {
+    const { data, error } = await supabase
+      .from('citas')
+      .select('id, fecha, hora, descripcion')
+      .order('fecha')
+    if (error) throw new Error(errorMsg(error, 'Error al leer agenda'))
+    return data || []
+  },
+
+  async equipos() {
+    const { data, error } = await supabase
+      .from('equipos')
+      .select('id, jugador_1, jugador_2, nombre')
+      .order('creado_en', { ascending: false })
+    if (error) throw new Error(errorMsg(error, 'Error al leer equipos'))
+    return data || []
+  },
+
+  // Registrar un partido: crea las dos parejas y luego el partido.
+  async crearPartido({ fecha, jugador1, jugador2, jugador3, jugador4, sets_pareja1, sets_pareja2 }) {
+    const insPareja = async (jugador_a, jugador_b) => {
+      const { data, error } = await supabase.from('parejas').insert({ jugador_a, jugador_b }).select().single()
+      if (error) throw new Error(errorMsg(error, 'Error al crear pareja'))
+      return data.id
+    }
+    const p1 = await insPareja(jugador1, jugador2)
+    const p2 = await insPareja(jugador3, jugador4)
+    const ganador = sets_pareja1 > sets_pareja2 ? 'pareja1' : 'pareja2'
+    const { data, error } = await supabase
+      .from('partidos')
+      .insert({ fecha, pareja1: p1, pareja2: p2, sets_pareja1, sets_pareja2, ganador })
+      .select()
+      .single()
+    if (error) throw new Error(errorMsg(error, 'Error al registrar partido'))
+    return data
+  },
+
+  async borrarPartido(id) {
+    const { error } = await supabase.from('partidos').delete().eq('id', id)
+    if (error) throw new Error(errorMsg(error, 'Error al borrar partido'))
+  },
+
+  async crearFecha({ fecha, hora, descripcion }) {
+    const { data, error } = await supabase
+      .from('citas')
+      .insert({ fecha, hora: hora || null, descripcion: descripcion || null })
+      .select()
+      .single()
+    if (error) throw new Error(errorMsg(error, 'Error al programar'))
+    return data
+  },
+
+  async borrarFecha(id) {
+    const { error } = await supabase.from('citas').delete().eq('id', id)
+    if (error) throw new Error(errorMsg(error, 'Error al cancelar'))
+  },
+
+  async crearEquipo({ jugador_1, jugador_2, nombre }) {
+    const { data, error } = await supabase
+      .from('equipos')
+      .insert({ jugador_1, jugador_2, nombre })
+      .select()
+      .single()
+    if (error) throw new Error(errorMsg(error, 'Error al guardar equipo'))
+    return data
+  },
+
+  async borrarEquipo(id) {
+    const { error } = await supabase.from('equipos').delete().eq('id', id)
+    if (error) throw new Error(errorMsg(error, 'Error al borrar equipo'))
+  },
+
+  async borrarJugador(id) {
+    const u = await requireUser()
+    // Solo permitido si es tu propio perfil
+    const { data: j } = await supabase.from('jugadores').select('auth_user_id').eq('id', id).single()
+    if (!j || j.auth_user_id !== u.id) throw new Error('Solo puedes eliminar tu propio perfil')
+    const { error } = await supabase.from('jugadores').delete().eq('id', id)
+    if (error) throw new Error(errorMsg(error, 'Error al eliminar perfil'))
+  },
 }

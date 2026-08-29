@@ -20,6 +20,12 @@ create table if not exists public.jugadores (
   creado_en timestamptz not null default now()
 );
 
+-- Migración desde el esquema v1 (que usaba "nombre" en vez de "apodo"/"auth_user_id").
+-- Las sentencias son idempotentes: si la tabla ya era v2, no hacen nada.
+alter table public.jugadores drop column if exists nombre;
+alter table public.jugadores add column if not exists apodo text; -- sin not null para migrar
+alter table public.jugadores add column if not exists auth_user_id uuid unique references auth.users(id) on delete cascade;
+
 -- ------------------------------------------------------------
 -- Tabla: parejas (los dos miembros de cada pareja en un partido)
 -- ------------------------------------------------------------
@@ -130,26 +136,9 @@ create policy "escribir citas" on public.citas for insert to authenticated with 
 create policy "borrar citas" on public.citas for delete to authenticated using (true);
 
 -- ------------------------------------------------------------
--- Función SQL segura: registrar el perfil del jugador tras el
--- registro, vinculándolo al auth.uid() actual.
--- Se llama desde la Edge Function "register" con el token del usuario.
+-- El acceso a los datos se hace DIRECTO a la base (PostgREST) con el
+-- usuario autenticado y las políticas RLS de arriba. No se necesitan
+-- Edge Functions: el frontend (src/lib/api.js) lee/escribe con el
+-- token del usuario y estas policies permiten a los autenticados
+-- leer/escribir los datos compartidos del grupo.
 -- ------------------------------------------------------------
-create or replace function public.registrar_perfil(p_apodo text, p_email text)
-returns public.jugadores
-language plpgsql
-security definer
-set search_path = public
-as $$
-declare
-  nuevo public.jugadores;
-begin
-  if auth.uid() is null then
-    raise exception 'No autenticado';
-  end if;
-  insert into public.jugadores (auth_user_id, apodo, email)
-  values (auth.uid(), p_apodo, p_email)
-  on conflict (auth_user_id) do nothing
-  returning * into nuevo;
-  return nuevo;
-end;
-$$;

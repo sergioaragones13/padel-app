@@ -40,8 +40,8 @@ export default function Equipos({ jugadores, partidos, teamPlans, flash, loadTea
     if (!suggestion) return
     const [eq1, eq2] = suggestion
     try {
-      await api.crearEquipo({ jugador1: eq1[0].id, jugador2: eq1[1].id, nombre: `${eq1[0].nombre} & ${eq1[1].nombre}` })
-      await api.crearEquipo({ jugador1: eq2[0].id, jugador2: eq2[1].id, nombre: `${eq2[0].nombre} & ${eq2[1].nombre}` })
+      await api.crearEquipo({ jugador_1: eq1[0].id, jugador_2: eq1[1].id, nombre: `${eq1[0].nombre} & ${eq1[1].nombre}` })
+      await api.crearEquipo({ jugador_1: eq2[0].id, jugador_2: eq2[1].id, nombre: `${eq2[0].nombre} & ${eq2[1].nombre}` })
       flash('Equipos guardados')
       setSuggestion(null)
       loadTeamPlans()
